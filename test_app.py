@@ -1,7 +1,7 @@
 import io, json, os, subprocess, sys, tempfile, threading, unittest, urllib.request, urllib.error
 from unittest import mock
 os.environ["TUTOR_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
-os.environ.pop("ANTHROPIC_API_KEY", None)
+os.environ.pop("GROQ_API_KEY", None)
 import app
 
 class AppTest(unittest.TestCase):
@@ -28,6 +28,11 @@ class AppTest(unittest.TestCase):
         for args in [("/api/quiz", {"topic": "nope"}), ("/api/run", {}, "text/plain")]:
             with self.assertRaises(urllib.error.HTTPError):
                 self.post(*args)
+
+    def test_head_health_check(self):
+        req = urllib.request.Request(self.url + "/", method="HEAD")
+        with urllib.request.urlopen(req) as response:
+            self.assertEqual(response.status, 200)
 
     def test_mentor_offline_is_labelled(self):
         self.assertFalse(self.post("/api/mentor", {"question": "hi"})["live"])
@@ -57,10 +62,18 @@ class AppTest(unittest.TestCase):
         self.assertIn("First step", [b[0] for b in state["badges"]])
 
     def test_mentor_sends_history(self):
-        reply = io.BytesIO(b'{"content":[{"type":"text","text":"ok"}]}')
-        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test"}), mock.patch("urllib.request.urlopen", return_value=reply) as u:
-            self.assertEqual(app.mentor("q", "", [{"role": "user", "content": "before"}, "junk"]), {"live": True, "text": "ok"})
-        self.assertEqual(len(json.loads(u.call_args[0][0].data)["messages"]), 2)
+        reply = io.BytesIO(b'{"choices":[{"message":{"content":"ok"}}]}')
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "test"}), \
+             mock.patch("urllib.request.urlopen", return_value=reply) as u:
+            self.assertEqual(
+                app.mentor("q", "", [{"role": "user", "content": "before"}, "junk"]),
+                {"live": True, "text": "ok"}
+            )
+        request = u.call_args[0][0]
+        payload = json.loads(request.data)
+        self.assertEqual(len(payload["messages"]), 3)  # system + history + current question
+        self.assertEqual(payload["model"], "openai/gpt-oss-120b")
+        self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
 
 SOLUTIONS = {
  "variables": "total=21.5", "conditions": "def sign(n): return 'positive' if n>0 else 'negative' if n<0 else 'zero'",
