@@ -1,96 +1,34 @@
-
-name: Extract and Publish Python Tutor
+name: Auto Unzip on Push
 
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - '**.zip' # Triggers only when a .zip file is pushed
 
 permissions:
-  contents: write
+  contents: write # Required so the bot can push the extracted files back to your repo
 
 jobs:
-  extract-and-publish:
+  unzip-files:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract ZIP directly into repository root
+      - name: Find and extract zip files
         run: |
-          python3 - <<'PY'
-          import zipfile
-          from pathlib import Path, PurePosixPath
+          find . -name "*.zip" -not -path '*/.*' | while read zipfile; do
+            dir=$(dirname "$zipfile")
+            echo "Extracting $zipfile into $dir..."
+            unzip -o "$zipfile" -d "$dir"
+            rm "$zipfile" # Deletes the original .zip file after extracting
+          done
 
-          root = Path.cwd()
-
-          archives = [
-              p for p in root.rglob("*.zip")
-              if ".git" not in p.parts
-              and ".github" not in p.parts
-          ]
-
-          if len(archives) != 1:
-              raise SystemExit(
-                  f"Expected exactly one ZIP, found {len(archives)}"
-              )
-
-          archive = archives[0]
-          print(f"Found ZIP: {archive.name}")
-
-          with zipfile.ZipFile(archive) as z:
-              files = [
-                  i for i in z.infolist()
-                  if not i.is_dir()
-              ]
-
-              if not files:
-                  raise SystemExit("ZIP contains no files")
-
-              paths = [
-                  PurePosixPath(i.filename.replace("\\", "/"))
-                  for i in files
-              ]
-
-              # Strip a common wrapper folder only when
-              # every file is inside that same folder.
-              first = paths[0].parts[0]
-
-              strip_root = all(
-                  len(p.parts) > 1 and p.parts[0] == first
-                  for p in paths
-              )
-
-              for info, path in zip(files, paths):
-                  parts = path.parts[1:] if strip_root else path.parts
-
-                  if not parts:
-                      continue
-
-                  target = (root / Path(*parts)).resolve()
-
-                  if not target.is_relative_to(root.resolve()):
-                      raise ValueError(
-                          f"Unsafe ZIP entry: {info.filename}"
-                      )
-
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  target.write_bytes(z.read(info))
-
-                  print(f"Published: {target.relative_to(root)}")
-
-          print("Extraction completed successfully!")
-          PY
-
-      - name: Commit extracted files to GitHub
+      - name: Commit and push extracted files
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -A
-
-          if git diff --cached --quiet; then
-            echo "No changes to publish."
-          else
-            git commit -m "Publish extracted Python Tutor files"
-            git push
-          fi
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add .
+          git diff-index --quiet HEAD || git commit -m "Auto-extract uploaded zip file"
+          git push
