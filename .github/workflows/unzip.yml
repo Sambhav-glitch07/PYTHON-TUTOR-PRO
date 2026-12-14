@@ -1,0 +1,71 @@
+
+name: Extract Python Tutor V2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract ZIP using Kotlin
+        run: |
+          cat > Unzip.kt <<'EOF'
+          import java.io.File
+          import java.util.zip.ZipInputStream
+
+          fun main() {
+              val zip = File("python_tutor_v2.zip")
+              val output = File("extracted")
+
+              require(zip.exists()) {
+                  "ZIP file not found!"
+              }
+
+              output.mkdirs()
+
+              ZipInputStream(zip.inputStream().buffered()).use { zis ->
+                  while (true) {
+                      val entry = zis.nextEntry ?: break
+                      val target = File(output, entry.name).canonicalFile
+
+                      require(target.toPath().startsWith(output.canonicalFile.toPath())) {
+                          "Invalid ZIP entry!"
+                      }
+
+                      if (entry.isDirectory) {
+                          target.mkdirs()
+                      } else {
+                          target.parentFile.mkdirs()
+                          target.outputStream().buffered().use {
+                              zis.copyTo(it)
+                          }
+                      }
+
+                      zis.closeEntry()
+                  }
+              }
+
+              println("Extraction completed!")
+          }
+
+          main()
+          EOF
+
+          kotlinc -script Unzip.kt
+
+      - name: Upload extracted files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Python-Tutor-Extracted
+          path: extracted/
