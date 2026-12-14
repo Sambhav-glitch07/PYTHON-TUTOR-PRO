@@ -1,313 +1,905 @@
-import json, os, secrets, sqlite3, subprocess, threading, uuid, logging, random, re, time
+
+"""Python Tutor Pro — Groq + Render compatible."""
+
+import json
+import logging
+import os
+import random
+import re
+import secrets
+import sqlite3
+import subprocess
+import threading
+import time
+import urllib.error
 import urllib.request
+import uuid
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
 from content import L
 
-ROOT = Path(__file__).parent
+
+# ---------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent
+
+PORT = int(os.environ.get("PORT", "8000"))
 DB = os.environ.get("TUTOR_DB", str(ROOT / "progress.db"))
-PORT, LIMIT, TIMEOUT = int(os.environ.get("PORT", "8000")), 10_000, 15
+
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+LIMIT = 10_000
+TIMEOUT = 15
 IMAGE = "python:3.12-slim"
+
 SLOTS = threading.BoundedSemaphore(2)
-EXAMS: dict = {}
+EXAMS = {}
+
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(message)s"
+)
+
+
+# ---------------------------------------------------------
+# Host validation
+# ---------------------------------------------------------
+
+def allowed_hosts():
+    hosts = {
+        "localhost",
+        "127.0.0.1",
+    }
+
+    render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if render_host:
+        hosts.add(render_host.lower())
+
+    extra_hosts = os.environ.get("ALLOWED_HOSTS", "")
+    for host in extra_hosts.split(","):
+        host = host.strip().lower()
+        if host:
+            hosts.add(host)
+
+    return hosts
+
+
+def host_allowed(handler):
+    host = handler.headers.get("Host", "").split(":")[0].lower()
+
+    if host in allowed_hosts():
+        return True
+
+    # Render's generated service domains.
+    if host.endswith(".onrender.com"):
+        return True
+
+    return False
+
+
+# ---------------------------------------------------------
+# Database
+# ---------------------------------------------------------
 
 def db(sql: str, args: tuple = ()) -> list:
-    con = sqlite3.connect(DB)
+    db_path = Path(DB)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    con = sqlite3.connect(DB, timeout=20)
+
     try:
+        con.execute("PRAGMA busy_timeout = 20000")
+
         with con:
-            con.execute("CREATE TABLE IF NOT EXISTS attempts(topic TEXT, kind TEXT, ok INT, at TEXT DEFAULT CURRENT_TIMESTAMP)")
-            con.execute("CREATE TABLE IF NOT EXISTS badges(name TEXT PRIMARY KEY, at TEXT DEFAULT CURRENT_TIMESTAMP)")
-            con.execute("CREATE TABLE IF NOT EXISTS projects(topic TEXT PRIMARY KEY, files TEXT)")
+            con.execute("""
+                CREATE TABLE IF NOT EXISTS attempts (
+                    topic TEXT,
+                    kind TEXT,
+                    ok INTEGER,
+                    at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            con.execute("""
+                CREATE TABLE IF NOT EXISTS badges (
+                    name TEXT PRIMARY KEY,
+                    at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            con.execute("""
+                CREATE TABLE IF NOT EXISTS projects (
+                    topic TEXT PRIMARY KEY,
+                    files TEXT
+                )
+            """)
+
             return con.execute(sql, args).fetchall()
+
     finally:
         con.close()
 
+
 def record(topic: str, kind: str, ok: bool) -> None:
-    db("INSERT INTO attempts(topic,kind,ok) VALUES(?,?,?)", (topic, kind, int(ok)))
+    db(
+        "INSERT INTO attempts(topic,kind,ok) VALUES(?,?,?)",
+        (topic, kind, int(ok))
+    )
+
+
+# ---------------------------------------------------------
+# Project validation and execution
+# ---------------------------------------------------------
 
 def valid_files(files: object) -> dict:
-    if not (isinstance(files, dict) and "main.py" in files and len(files) <= 10
-            and all(re.fullmatch(r"[A-Za-z_]\w{0,40}\.py", n) and isinstance(c, str) for n, c in files.items())):
-        raise ValueError("Use main.py plus up to 9 other .py files with simple names")
+    if not isinstance(files, dict):
+        raise ValueError("Project files must be an object.")
+
+    if "main.py" not in files:
+        raise ValueError("Your project must contain main.py.")
+
+    if len(files) > 10:
+        raise ValueError("Maximum 10 Python files allowed.")
+
+    for name, code in files.items():
+        if not isinstance(name, str):
+            raise ValueError("Invalid filename.")
+
+        if not re.fullmatch(r"[A-Za-z_]\w{0,40}\.py", name):
+            raise ValueError(
+                "Use simple Python filenames, such as main.py or helper.py."
+            )
+
+        if not isinstance(code, str):
+            raise ValueError("Every file must contain text.")
+
+        if len(code) > 50_000:
+            raise ValueError("A project file is too large.")
+
     return files
 
+
 def bundle(files: dict, folder: str = "/tmp") -> str:
-    """One script that recreates the project inside the sandbox and runs main.py."""
-    return (f"import json,os,sys,runpy\nos.chdir({folder!r})\n"
-            f"for n,c in json.loads({json.dumps(files)!r}).items():\n    open(n,'w',encoding='utf-8').write(c)\n"
-            "sys.path.insert(0,os.getcwd())\nrunpy.run_path('main.py',run_name='__main__')\n")
+    """Recreate a multi-file project inside the isolated Docker container."""
+
+    serialized = json.dumps(files)
+
+    return (
+        "import json, os, sys, runpy\n"
+        f"os.chdir({folder!r})\n"
+        f"files = json.loads({serialized!r})\n"
+        "for name, code in files.items():\n"
+        "    with open(name, 'w', encoding='utf-8') as f:\n"
+        "        f.write(code)\n"
+        "sys.path.insert(0, os.getcwd())\n"
+        "runpy.run_path('main.py', run_name='__main__')\n"
+    )
+
 
 def run_code(code: str) -> dict:
-    """Run code only inside a locked-down container. There is no host fallback."""
-    name = f"tutor-{uuid.uuid4().hex}"
-    cmd = ["docker", "run", "--rm", "-i", "--name", name, "--pull", "never", "--network", "none",
-           "--memory", "128m", "--memory-swap", "128m", "--cpus", "0.5", "--pids-limit", "64",
-           "--read-only", "--tmpfs", "/tmp:size=8m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-           "--user", "65534:65534", "--log-driver", "none", IMAGE, "python", "-I", "-u", "-"]
+    """
+    Execute code only inside a restricted Docker container.
+    There is deliberately no unsafe host-Python fallback.
+    """
+
+    name = "tutor-" + uuid.uuid4().hex
+
+    cmd = [
+        "docker", "run", "--rm", "-i",
+        "--name", name,
+        "--pull", "never",
+        "--network", "none",
+        "--memory", "128m",
+        "--memory-swap", "128m",
+        "--cpus", "0.5",
+        "--pids-limit", "64",
+        "--read-only",
+        "--tmpfs", "/tmp:size=8m",
+        "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges",
+        "--user", "65534:65534",
+        "--log-driver", "none",
+        IMAGE,
+        "python", "-I", "-u", "-"
+    ]
+
     try:
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT
+        )
+
     except FileNotFoundError:
-        return {"ok": False, "output": "Code execution needs Docker. See README.", "infra": True}
-    kill = lambda: subprocess.run(["docker", "kill", name], capture_output=True)
-    timer = threading.Timer(TIMEOUT, kill)
+        return {
+            "ok": False,
+            "output": "Code execution requires Docker. See README.",
+            "infra": True
+        }
+
+    def kill_container():
+        subprocess.run(
+            ["docker", "kill", name],
+            capture_output=True
+        )
+
+    timer = threading.Timer(TIMEOUT, kill_container)
     timer.start()
+
+    output = b""
+
     try:
-        p.stdin.write(code.encode()); p.stdin.close()
-        out = p.stdout.read(LIMIT)
-        if len(out) == LIMIT:
-            kill()
-        p.wait(timeout=TIMEOUT + 5)
+        process.stdin.write(code.encode("utf-8"))
+        process.stdin.close()
+
+        output = process.stdout.read(LIMIT)
+
+        if len(output) >= LIMIT:
+            kill_container()
+
+        process.wait(timeout=TIMEOUT + 5)
+
     except (OSError, subprocess.TimeoutExpired):
-        kill(); p.kill()
-        return {"ok": False, "output": "Run failed. Is Docker running?", "infra": True}
+        kill_container()
+        process.kill()
+
+        return {
+            "ok": False,
+            "output": "Execution stopped. Check Docker and try again.",
+            "infra": True
+        }
+
     finally:
         timer.cancel()
-    text = out.decode(errors="replace")
-    if p.returncode in (137, -9):
-        text += "\nStopped: time, memory or output limit."
-    return {"ok": p.returncode == 0, "output": text, "infra": p.returncode == 125}
+
+    result = output.decode("utf-8", errors="replace")
+
+    if process.returncode in (137, -9):
+        result += "\nStopped: time, memory or output limit reached."
+
+    return {
+        "ok": process.returncode == 0,
+        "output": result,
+        "infra": process.returncode == 125
+    }
+
 
 def limited(files: dict) -> dict:
     if not SLOTS.acquire(blocking=False):
-        return {"ok": False, "output": "Two runs are already active. Try again shortly.", "infra": True}
+        return {
+            "ok": False,
+            "output": "Two code runs are already active. Try again shortly.",
+            "infra": True
+        }
+
     try:
         return run_code(bundle(files))
+
     finally:
         SLOTS.release()
 
+
 def check(topic: str, files: dict) -> dict:
     marker = secrets.token_hex(8)
-    result = limited({**files, "main.py": f"{files['main.py']}\n{L[topic][5]}\nprint('{marker}')"})
+
+    test_files = dict(files)
+    test_files["main.py"] = (
+        files["main.py"]
+        + "\n"
+        + L[topic][5]
+        + "\n"
+        + f"print('{marker}')"
+    )
+
+    result = limited(test_files)
+
     passed = result["ok"] and marker in result["output"]
+
     if not result.get("infra"):
         record(topic, "code", passed)
-    return {"ok": passed, "output": result["output"].replace(marker, "All checks passed.")}
+
+    result["output"] = result["output"].replace(
+        marker,
+        "All checks passed."
+    )
+
+    return {
+        "ok": passed,
+        "output": result["output"]
+    }
+
+
+# ---------------------------------------------------------
+# Groq AI Mentor
+# ---------------------------------------------------------
 
 def mentor(question: str, code: str, history: list) -> dict:
-    """Ask Groq for Python tutoring help. The API key stays server-side."""
-    key = os.environ.get("GROQ_API_KEY")
-    if not key:
+    """
+    Ask Groq using its OpenAI-compatible Chat Completions API.
+
+    Required Render environment variable:
+        GROQ_API_KEY
+
+    Optional:
+        TUTOR_MODEL=openai/gpt-oss-120b
+    """
+
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+
+    if not api_key:
         return {
             "live": False,
-            "text": "AI mentor is off. Set GROQ_API_KEY in Render Environment. "
-                    "Lessons, quizzes and saved projects can still work."
+            "text": (
+                "AI Mentor is not configured. Add GROQ_API_KEY "
+                "in your Render environment variables."
+            )
         }
 
-    messages = [{
-        "role": "system",
-        "content": (
-            "You are an expert Python programming tutor. Explain concepts "
-            "clearly, review code carefully, diagnose errors step by step, "
-            "and encourage the student to understand rather than merely copy. "
-            "Give hints before full solutions when appropriate. Adapt to the "
-            "student's level and keep answers focused."
-        )
-    }]
+    model = os.environ.get(
+        "TUTOR_MODEL",
+        DEFAULT_MODEL
+    ).strip()
 
-    safe_history = history if isinstance(history, list) else []
-    for item in safe_history[-8:]:
-        if (isinstance(item, dict)
-                and item.get("role") in ("user", "assistant")
-                and isinstance(item.get("content"), str)
-                and item["content"].strip()):
+    if not model:
+        model = DEFAULT_MODEL
+
+    system_prompt = """
+You are Python Tutor Pro's expert Python programming mentor.
+
+Your job is to help students learn Python clearly and correctly.
+
+Rules:
+1. Explain concepts step by step.
+2. When reviewing code, identify bugs and explain why they happen.
+3. Give hints before revealing complete solutions when appropriate.
+4. Use beginner-friendly examples when the student is learning basics.
+5. For advanced questions, provide technically accurate explanations.
+6. Never invent Python functions, libraries, or language features.
+7. Keep answers organized and readable.
+8. When asked to debug code, show the corrected code and explain the fix.
+9. Encourage good coding practices and readable Python.
+10. Adapt the explanation to the student's question.
+"""
+
+    messages = [
+        {
+            "role": "system",
+            "content": system_prompt.strip()
+        }
+    ]
+
+    # Keep recent valid conversation messages.
+    if isinstance(history, list):
+        for item in history[-8:]:
+            if not isinstance(item, dict):
+                continue
+
+            role = item.get("role")
+            content = item.get("content")
+
+            if role not in ("user", "assistant"):
+                continue
+
+            if not isinstance(content, str) or not content.strip():
+                continue
+
             messages.append({
-                "role": item["role"],
-                "content": item["content"][:6000]
+                "role": role,
+                "content": content[:6000]
             })
+
+    user_message = (
+        question[:4000]
+        + "\n\n"
+        + "Current Python code:\n"
+        + (code[:12000] if code else "No code provided.")
+    )
 
     messages.append({
         "role": "user",
-        "content": f"{question[:4000]}\n\nMy current code:\n{code[:50000]}"
+        "content": user_message
     })
 
-    body = {
-        # Llama 3.3 was deprecated in Groq in 2026; use its recommended
-        # successor model unless TUTOR_MODEL overrides it.
-        "model": os.environ.get("TUTOR_MODEL", "openai/gpt-oss-120b"),
+    payload = {
+        "model": model,
         "messages": messages,
         "max_completion_tokens": 1500
     }
 
-    req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions",
-        data=json.dumps(body).encode("utf-8"),
+    request = urllib.request.Request(
+        GROQ_API_URL,
+        data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json"
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json"
         },
         method="POST"
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=60) as response:
-            result = json.load(response)
-        answer = result["choices"][0]["message"].get("content")
+        with urllib.request.urlopen(request, timeout=60) as response:
+            response_data = json.loads(
+                response.read().decode("utf-8")
+            )
+
+        choices = response_data.get("choices", [])
+
+        if not choices:
+            logging.error(
+                "Groq returned no choices: %s",
+                json.dumps(response_data)[:2000]
+            )
+
+            return {
+                "live": False,
+                "text": "Groq returned an empty response. Please try again."
+            }
+
+        message = choices[0].get("message", {})
+        answer = message.get("content")
+
+        if isinstance(answer, list):
+            answer = "".join(
+                part.get("text", "")
+                for part in answer
+                if isinstance(part, dict)
+            )
+
         if not isinstance(answer, str) or not answer.strip():
-            raise ValueError("Groq returned an empty response")
-        return {"live": True, "text": answer.strip()}
-    except Exception as exc:
-        # Do not expose API keys or raw provider responses to the browser.
-        logging.warning("Groq mentor request failed: %s", exc)
+            logging.error(
+                "Groq returned an empty message: %s",
+                json.dumps(message)[:2000]
+            )
+
+            return {
+                "live": False,
+                "text": "The AI returned an empty answer. Please try again."
+            }
+
         return {
-            "live": False,
-            "text": "Groq AI request failed. Check GROQ_API_KEY, TUTOR_MODEL "
-                    "and the Groq account's model access, then try again."
+            "live": True,
+            "text": answer.strip()
         }
 
+    except urllib.error.HTTPError as error:
+        # Read Groq's actual response body.
+        # This helps diagnose 401, 403, 404, 429 and other errors.
+        error_body = error.read().decode(
+            "utf-8",
+            errors="replace"
+        )
+
+        logging.error("GROQ STATUS: %s", error.code)
+        logging.error("GROQ RESPONSE: %s", error_body[:3000])
+        logging.error("GROQ MODEL: %s", model)
+
+        return {
+            "live": False,
+            "text": (
+                f"Groq returned HTTP {error.code}. "
+                "Check the Render logs for the detailed error."
+            )
+        }
+
+    except urllib.error.URLError:
+        logging.exception("Could not connect to Groq")
+
+        return {
+            "live": False,
+            "text": "Could not connect to Groq. Please try again."
+        }
+
+    except (ValueError, KeyError, TypeError):
+        logging.exception("Invalid Groq response")
+
+        return {
+            "live": False,
+            "text": "Groq returned an invalid response. Please try again."
+        }
+
+    except Exception:
+        logging.exception("Unexpected Groq mentor error")
+
+        return {
+            "live": False,
+            "text": "An unexpected AI Mentor error occurred."
+        }
+
+
+# ---------------------------------------------------------
+# Badges and progress
+# ---------------------------------------------------------
+
 def awards() -> list:
-    n, ok, code, topics = db("SELECT COUNT(*), TOTAL(ok), TOTAL(ok AND kind='code'), COUNT(DISTINCT CASE WHEN ok THEN topic END) FROM attempts")[0]
-    for name, earned in [("First step", ok >= 1), ("First challenge solved", code >= 1), ("Ten challenges", code >= 10),
-                         ("Explorer: 10 topics", topics >= 10), ("Century: 100 answers", n >= 100)]:
+    row = db("""
+        SELECT
+            COUNT(*),
+            TOTAL(ok),
+            TOTAL(ok AND kind='code'),
+            COUNT(DISTINCT CASE WHEN ok THEN topic END)
+        FROM attempts
+    """)[0]
+
+    total, correct, code_correct, topics = row
+
+    achievements = [
+        ("First step", correct >= 1),
+        ("First challenge solved", code_correct >= 1),
+        ("Ten challenges", code_correct >= 10),
+        ("Explorer: 10 topics", topics >= 10),
+        ("Century: 100 answers", total >= 100)
+    ]
+
+    for name, earned in achievements:
         if earned:
-            db("INSERT OR IGNORE INTO badges(name) VALUES(?)", (name,))
-    return db("SELECT name,at FROM badges ORDER BY at")
+            db(
+                "INSERT OR IGNORE INTO badges(name) VALUES(?)",
+                (name,)
+            )
 
-def start_exam() -> dict:
-    """Ten questions, weighted toward unseen and weak topics."""
-    acc = dict(db("SELECT topic,AVG(ok) FROM attempts GROUP BY topic"))
-    picks = sorted(L, key=lambda t: random.random() + acc.get(t, 0.3))[:10]
-    key = uuid.uuid4().hex
-    EXAMS[key] = (time.time() + 600, picks)
-    return {"id": key, "seconds": 600, "questions": [{"topic": t, "question": L[t][6], "options": L[t][7]} for t in picks]}
+    return db(
+        "SELECT name,at FROM badges ORDER BY at"
+    )
 
-def grade(key: str, answers: list) -> dict:
-    deadline, picks = EXAMS.pop(key, (0, []))
-    if time.time() > deadline + 5 or len(answers) != len(picks):
-        raise ValueError("Exam expired or invalid. Start a new one.")
-    missed = []
-    for topic, choice in zip(picks, answers):
-        record(topic, "exam", choice == L[topic][8])
-        if choice != L[topic][8]:
-            missed.append(L[topic][1])
-    return {"score": len(picks) - len(missed), "total": len(picks), "missed": missed}
 
 def state() -> dict:
-    lessons = [dict(id=k, level=v[0], title=v[1], text=v[2], example=v[3], task=v[4], question=v[6], options=v[7]) for k, v in L.items()]
-    stats = {t: {"tries": n, "accuracy": round(100 * s / n)} for t, n, s in db("SELECT topic,COUNT(*),SUM(ok) FROM attempts GROUP BY topic")}
-    history = db("SELECT topic,kind,ok,at FROM attempts ORDER BY rowid DESC LIMIT 10")
-    return {"lessons": lessons, "stats": stats, "history": history,
-            "badges": awards(), "projects": {t: json.loads(f) for t, f in db("SELECT topic,files FROM projects")}}
+    lessons = [
+        {
+            "id": key,
+            "level": value[0],
+            "title": value[1],
+            "text": value[2],
+            "example": value[3],
+            "task": value[4],
+            "question": value[6],
+            "options": value[7]
+        }
+        for key, value in L.items()
+    ]
 
-def api(path: str, d: dict) -> dict:
-    code = str(d.get("code", ""))
+    stats = {
+        topic: {
+            "tries": count,
+            "accuracy": round(100 * score / count)
+        }
+        for topic, count, score in db("""
+            SELECT topic, COUNT(*), SUM(ok)
+            FROM attempts
+            GROUP BY topic
+        """)
+    }
+
+    history = db("""
+        SELECT topic,kind,ok,at
+        FROM attempts
+        ORDER BY rowid DESC
+        LIMIT 10
+    """)
+
+    projects = {
+        topic: json.loads(files)
+        for topic, files in db(
+            "SELECT topic,files FROM projects"
+        )
+    }
+
+    return {
+        "lessons": lessons,
+        "stats": stats,
+        "history": history,
+        "badges": awards(),
+        "projects": projects
+    }
+
+
+# ---------------------------------------------------------
+# Exams
+# ---------------------------------------------------------
+
+def start_exam() -> dict:
+    accuracy = dict(
+        db("SELECT topic,AVG(ok) FROM attempts GROUP BY topic")
+    )
+
+    # Give weaker and less-practised topics more weight.
+    picks = sorted(
+        L,
+        key=lambda topic: random.random() + accuracy.get(topic, 0.3)
+    )[:10]
+
+    exam_id = uuid.uuid4().hex
+
+    EXAMS[exam_id] = (
+        time.time() + 600,
+        picks
+    )
+
+    return {
+        "id": exam_id,
+        "seconds": 600,
+        "questions": [
+            {
+                "topic": topic,
+                "question": L[topic][6],
+                "options": L[topic][7]
+            }
+            for topic in picks
+        ]
+    }
+
+
+def grade(exam_id: str, answers: list) -> dict:
+    deadline, topics = EXAMS.pop(
+        exam_id,
+        (0, [])
+    )
+
+    if not topics or time.time() > deadline + 5:
+        raise ValueError("Exam expired. Start a new exam.")
+
+    if not isinstance(answers, list) or len(answers) != len(topics):
+        raise ValueError("Invalid exam answers.")
+
+    missed = []
+    score = 0
+
+    for topic, choice in zip(topics, answers):
+        correct = (
+            isinstance(choice, int)
+            and not isinstance(choice, bool)
+            and choice == L[topic][8]
+        )
+
+        record(topic, "exam", correct)
+
+        if correct:
+            score += 1
+        else:
+            missed.append(L[topic][1])
+
+    return {
+        "score": score,
+        "total": len(topics),
+        "missed": missed
+    }
+
+
+# ---------------------------------------------------------
+# API routing
+# ---------------------------------------------------------
+
+def api(path: str, data: dict) -> dict:
+    code = str(data.get("code", ""))
+
     if path == "/api/run":
-        return limited(valid_files(d.get("files")))
+        files = valid_files(data.get("files"))
+        return limited(files)
+
     if path == "/api/exam":
         return start_exam()
+
     if path == "/api/submit":
-        if not isinstance(d.get("answers"), list):
-            raise ValueError("Answers must be a list")
-        return grade(str(d.get("id")), d["answers"])
+        answers = data.get("answers")
+
+        if not isinstance(answers, list):
+            raise ValueError("Answers must be a list.")
+
+        return grade(
+            str(data.get("id", "")),
+            answers
+        )
+
     if path == "/api/mentor":
-        return mentor(str(d.get("question", ""))[:4000], code, d["history"] if isinstance(d.get("history"), list) else [])
-    topic = d.get("topic")
-    if topic not in L:
-        raise ValueError("Unknown topic")
+        question = str(data.get("question", ""))[:4000]
+        history = data.get("history", [])
+
+        if not isinstance(history, list):
+            history = []
+
+        return mentor(question, code, history)
+
+    topic = data.get("topic")
+
+    if not isinstance(topic, str) or topic not in L:
+        raise ValueError("Unknown topic.")
+
     if path == "/api/check":
-        return check(topic, valid_files(d.get("files")))
+        files = valid_files(data.get("files"))
+        return check(topic, files)
+
     if path == "/api/save":
-        db("REPLACE INTO projects VALUES(?,?)", (topic, json.dumps(valid_files(d.get("files")))))
+        files = valid_files(data.get("files"))
+
+        db(
+            "REPLACE INTO projects(topic,files) VALUES(?,?)",
+            (topic, json.dumps(files))
+        )
+
         return {"ok": True}
+
     if path == "/api/quiz":
-        ok = d.get("choice") == L[topic][8]
-        record(topic, "quiz", ok)
-        return {"ok": ok, "answer": L[topic][7][L[topic][8]]}
-    raise ValueError("Unknown action")
+        choice = data.get("choice")
+        correct = choice == L[topic][8]
+
+        record(topic, "quiz", correct)
+
+        return {
+            "ok": correct,
+            "answer": L[topic][7][L[topic][8]]
+        }
+
+    raise ValueError("Unknown API action.")
+
+
+# ---------------------------------------------------------
+# HTTP server
+# ---------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PythonTutor/2.1"
 
-    def send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+    server_version = "PythonTutor/2.0"
+
+    def send(self, status: int, body: bytes,
+             kind: str = "application/json") -> None:
+
         self.send_response(status)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+
+        self.send_header(
+            "Content-Type",
+            kind + "; charset=utf-8"
+        )
+
+        self.send_header(
+            "Content-Length",
+            str(len(body))
+        )
+
+        self.send_header(
+            "X-Content-Type-Options",
+            "nosniff"
+        )
+
+        self.send_header(
+            "X-Frame-Options",
+            "DENY"
+        )
+
+        self.send_header(
+            "Referrer-Policy",
+            "same-origin"
+        )
+
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "frame-ancestors 'none'"
+        )
+
         self.end_headers()
-        if body:
+
+        if self.command != "HEAD":
             self.wfile.write(body)
 
-    def local(self) -> bool:
-        """Allow local development and the configured Render public hostname."""
-        raw_host = self.headers.get("Host", "").strip().lower()
-        hostname = raw_host.split(":", 1)[0].strip("[]")
-        allowed = {"localhost", "127.0.0.1"}
+    def do_HEAD(self):
+        if not host_allowed(self):
+            return self.send(403, b"")
 
-        render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
-        if render_host:
-            allowed.add(render_host)
+        if self.path == "/":
+            return self.send(
+                200,
+                b"",
+                "text/html"
+            )
 
-        for item in os.environ.get("ALLOWED_HOSTS", "").split(","):
-            item = item.strip().lower()
-            if item:
-                allowed.add(item.split(":", 1)[0])
+        return self.send(404, b"")
 
-        return hostname in allowed
+    def do_GET(self):
+        if not host_allowed(self):
+            return self.send(403, b"{}")
 
-    def _host_ok(self) -> bool:
-        if self.local():
-            return True
-        self.send(403, b'{"error":"Host not allowed"}')
-        return False
-
-    def do_HEAD(self) -> None:
-        if not self._host_ok():
-            return
         if self.path == "/":
             try:
-                size = (ROOT / "index.html").stat().st_size
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(size))
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.end_headers()
-            except OSError:
-                self.send(500, b"")
-        elif self.path == "/api/state":
-            self.send_response(200)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-        else:
-            self.send(404, b"")
+                body = (ROOT / "index.html").read_bytes()
+                return self.send(200, body, "text/html")
 
-    def do_GET(self) -> None:
-        if not self._host_ok():
-            return
-        if self.path == "/":
-            try:
-                return self.send(200, (ROOT / "index.html").read_bytes(), "text/html")
             except OSError:
-                return self.send(500, b'{"error":"index.html not found"}')
+                logging.exception("Could not load index.html")
+                return self.send(500, b'{"error":"Page unavailable"}')
+
         if self.path == "/api/state":
             try:
-                return self.send(200, json.dumps(state()).encode())
-            except Exception:
-                logging.exception("State request failed")
-                return self.send(500, b'{"error":"Unable to load application state"}')
-        self.send(404, b"{}")
+                body = json.dumps(
+                    state(),
+                    ensure_ascii=False
+                ).encode("utf-8")
 
-    def do_POST(self) -> None:
-        if not self._host_ok():
-            return
-        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return self.send(415, b'{"error":"Content-Type must be application/json"}')
+                return self.send(200, body)
+
+            except Exception:
+                logging.exception("State API failed")
+                return self.send(500, b'{"error":"Could not load state"}')
+
+        return self.send(404, b'{"error":"Not found"}')
+
+    def do_POST(self):
+        if not host_allowed(self):
+            return self.send(403, b"{}")
+
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            return self.send(
+                415,
+                b'{"error":"Content-Type must be application/json"}'
+            )
+
         try:
             size = int(self.headers.get("Content-Length", "0"))
+
             if not 0 < size <= 100_000:
-                raise ValueError("Request too large or empty")
-            data = json.loads(self.rfile.read(size))
+                raise ValueError("Request too large or empty.")
+
+            raw = self.rfile.read(size)
+            data = json.loads(raw.decode("utf-8"))
+
             if not isinstance(data, dict):
-                raise ValueError("Expected a JSON object")
+                raise ValueError("Expected a JSON object.")
+
             result = api(self.path, data)
-            self.send(200, json.dumps(result).encode())
-        except (ValueError, json.JSONDecodeError) as exc:
-            self.send(400, json.dumps({"output": str(exc), "error": str(exc)}).encode())
+
+            body = json.dumps(
+                result,
+                ensure_ascii=False
+            ).encode("utf-8")
+
+            return self.send(200, body)
+
+        except ValueError as error:
+            return self.send(
+                400,
+                json.dumps({
+                    "error": str(error),
+                    "output": str(error)
+                }).encode("utf-8")
+            )
+
         except Exception:
-            logging.exception("Request failed: %s", self.path)
-            self.send(500, b'{"error":"Internal server error"}')
+            logging.exception("API request failed")
+
+            return self.send(
+                500,
+                b'{"error":"Internal server error"}'
+            )
+
+    def log_message(self, format, *args):
+        logging.info(
+            "%s - %s",
+            self.address_string(),
+            format % args
+        )
+
+
+# ---------------------------------------------------------
+# Start server
+# ---------------------------------------------------------
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    print(f"Python Tutor listening on 0.0.0.0:{PORT}")
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    server = ThreadingHTTPServer(
+        ("0.0.0.0", PORT),
+        Handler
+    )
+
+    logging.info("Python Tutor Pro starting on port %s", PORT)
+    logging.info(
+        "Groq model configured: %s",
+        os.environ.get("TUTOR_MODEL", DEFAULT_MODEL)
+    )
+
+    server.serve_forever()
