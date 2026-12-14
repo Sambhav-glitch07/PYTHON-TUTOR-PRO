@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="violet">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111019">
+<title>Python Tutor — Elite Pro Max</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#a58bff;--accent2:#d0baff;--glow:rgba(165,139,255,.16);--bg:#111019;--surface:#191823;--surface2:#211f2d;--surface3:#2b2839;--text:#f5f2ff;--muted:#a09aae;--border:rgba(255,255,255,.085);--good:#62d9a0;--bad:#ff788f;--shadow:0 20px 60px rgba(0,0,0,.23)}
+[data-theme=light]{--bg:#f5f3f8;--surface:#fff;--surface2:#f0edf5;--surface3:#e6e1ed;--text:#211d2c;--muted:#777184;--border:rgba(35,25,60,.11);--shadow:0 15px 45px rgba(40,30,70,.08)}
+[data-accent=blue]{--accent:#62aaff;--accent2:#a0d0ff;--glow:rgba(98,170,255,.16)}
+[data-accent=emerald]{--accent:#4bd6a0;--accent2:#9bf0c9;--glow:rgba(75,214,160,.16)}
+[data-accent=rose]{--accent:#ff82a4;--accent2:#ffc0d0;--glow:rgba(255,130,164,.16)}
+[data-accent=orange]{--accent:#ff9b68;--accent2:#ffd0ad;--glow:rgba(255,155,104,.16)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 "DM Sans",sans-serif;min-height:100vh;transition:background .2s,color .2s}button,input,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button:disabled{opacity:.55;cursor:wait}
+.app{display:flex;min-height:100vh}.sidebar{width:248px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);padding:23px 16px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:auto;z-index:30}
+.brand{display:flex;align-items:center;gap:11px;padding:4px 8px 27px}.brand-mark{width:39px;height:39px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#171320;font-weight:900;font-size:17px;box-shadow:0 7px 25px var(--glow)}.brand-name{font-weight:800;letter-spacing:-.5px}.brand-sub{font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:2px}
+.nav-label{font-size:9px;font-weight:800;color:var(--muted);letter-spacing:1.8px;padding:17px 10px 7px;text-transform:uppercase}.nav-btn{width:100%;border:1px solid transparent;background:transparent;color:var(--muted);border-radius:10px;padding:10px 11px;text-align:left;font-size:12px;font-weight:650;margin:2px 0;display:flex;gap:10px;align-items:center}.nav-btn:hover{background:var(--surface2);color:var(--text)}.nav-btn.active{background:var(--glow);border-color:var(--border);color:var(--accent2)}.nav-icon{width:19px;text-align:center;font-size:15px}.lesson-nav .nav-btn{font-size:11px;padding-left:13px}.sidebar-foot{margin-top:auto;padding-top:20px}.profile{display:flex;gap:10px;align-items:center;background:var(--surface2);border:1px solid var(--border);padding:11px;border-radius:12px}.avatar{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),#e7a8cf);color:#171320;font-weight:900}.profile b{font-size:11px}.profile small{display:block;color:var(--good);font-size:9px}
+.main{flex:1;min-width:0}.topbar{height:70px;position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;gap:12px}.crumb{font-size:11px;color:var(--muted);letter-spacing:.7px}.crumb b{color:var(--text)}.top-actions{display:flex;align-items:center;gap:8px}.icon-btn{width:38px;height:38px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:11px}.icon-btn:hover{border-color:var(--accent);color:var(--accent)}.theme-wrap{position:relative}.theme-menu{display:none;position:absolute;right:0;top:46px;width:205px;padding:13px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);z-index:40}.theme-menu.show{display:block}.theme-menu p{font-size:9px;letter-spacing:1.5px;color:var(--muted);font-weight:800;margin:8px 5px}.theme-choice{width:100%;display:flex;align-items:center;gap:9px;padding:8px;border:0;background:transparent;color:var(--text);border-radius:8px;text-align:left;font-size:11px}.theme-choice:hover{background:var(--surface2)}.dot{width:12px;height:12px;border-radius:50%;background:var(--dot)}
+.content{max-width:1600px;margin:auto;padding:31px 32px 55px}.view{display:none}.view.active{display:block}.eyebrow{font-size:9px;letter-spacing:2px;color:var(--accent);font-weight:800;margin-bottom:10px}.welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:25px}.welcome h1{font:800 clamp(28px,3.5vw,43px)/1.12 Manrope,sans-serif;letter-spacing:-2px;margin:0}.gradient{background:linear-gradient(100deg,var(--accent),var(--accent2));color:transparent;background-clip:text;-webkit-background-clip:text}.welcome p,.sub{color:var(--muted);font-size:12px;margin:9px 0 0}.pill{border:1px solid var(--border);background:var(--glow);color:var(--accent2);padding:7px 11px;border-radius:30px;font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:17px}.stat,.panel{background:var(--surface);border:1px solid var(--border);border-radius:15px;box-shadow:var(--shadow)}.stat{padding:17px;position:relative;overflow:hidden}.stat:after{content:"";position:absolute;width:90px;height:90px;right:-40px;top:-45px;border-radius:50%;background:var(--glow)}.stat-label{font-size:10px;color:var(--muted)}.stat-value{font-size:26px;font-weight:800;letter-spacing:-1px;margin-top:6px}.stat-foot{font-size:9px;color:var(--accent);margin-top:3px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr);gap:15px;margin-bottom:16px}.panel{padding:20px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.panel-title{font-size:14px;font-weight:800;letter-spacing:-.3px}.panel-sub{font-size:10px;color:var(--muted);margin-top:3px}.lesson-list{display:grid;gap:8px}.lesson-card{width:100%;display:flex;align-items:center;gap:11px;text-align:left;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:11px;padding:11px;transition:.18s}.lesson-card:hover{border-color:var(--accent);transform:translateY(-1px)}.lesson-no{width:33px;height:33px;display:grid;place-items:center;border-radius:9px;background:var(--glow);color:var(--accent2);font-size:10px;font-weight:800}.lesson-info{flex:1;min-width:0}.lesson-name{font-size:11px;font-weight:800}.lesson-desc{font-size:9px;color:var(--muted);margin-top:2px}.arrow{color:var(--accent)}.progress-number{font-size:36px;font-weight:800;letter-spacing:-2px;margin-top:13px}.track{height:7px;background:var(--surface3);border-radius:20px;overflow:hidden;margin-top:12px}.fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:20px;transition:width .35s}.achievement{padding:12px;margin-top:18px;border:1px solid var(--border);background:var(--glow);border-radius:11px}.achievement b{font-size:11px}.achievement p{font-size:10px;color:var(--muted);margin:4px 0 0}
+.section-heading{font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-1px;margin:0 0 6px}.section-desc{color:var(--muted);font-size:11px;margin:0 0 20px}.learning-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.lesson-body{font-size:12px;color:var(--muted);line-height:1.8}.code-sample{padding:14px;border-radius:11px;background:#111019;color:#e8dff7;border:1px solid var(--border);font:11px/1.8 "DM Mono",monospace;white-space:pre-wrap;overflow:auto}.task{padding:13px;border-radius:11px;background:var(--glow);border:1px solid var(--border)}.task b{font-size:11px}.task p{font-size:11px;color:var(--muted);margin:5px 0 0}.quiz-option{width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:9px;margin:5px 0;font-size:11px}.quiz-option:hover{border-color:var(--accent)}.quiz-option.correct{border-color:var(--good);color:var(--good)}.quiz-option.wrong{border-color:var(--bad);color:var(--bad)}.status{font-size:11px;color:var(--good);min-height:20px;margin-top:9px}
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:9px 12px;border-radius:9px;font-size:10px;font-weight:750;transition:.18s}.btn:hover{border-color:var(--accent);transform:translateY(-1px)}.primary{background:linear-gradient(110deg,var(--accent),var(--accent2));border:0;color:#171320;font-weight:900}.primary:hover{color:#171320;filter:brightness(1.08)}.danger{color:var(--bad)}.input{min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:9px 11px;color:var(--text);font-size:11px}
+.editor-panel{margin-top:16px}.editor-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:13px 0}.editor-shell{display:grid;grid-template-columns:39px minmax(0,1fr);min-height:300px;background:#111019;border:1px solid var(--border);border-radius:11px;overflow:hidden;margin-top:13px}.line-numbers{padding:14px 8px;background:#191622;color:#716c80;text-align:right;white-space:pre;font:11px/1.75 "DM Mono",monospace;overflow:hidden}.editor-area{position:relative;min-width:0;min-height:300px}#highlight,#code{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:14px;border:0;border-radius:0;white-space:pre;font:11px/1.75 "DM Mono",monospace;overflow:auto;tab-size:4}#highlight{color:#e7def4;pointer-events:none}#code{resize:vertical;background:transparent;color:transparent;caret-color:white;-webkit-text-fill-color:transparent;outline:none}#code::selection{background:rgba(165,139,255,.35)}.token-key{color:#c5a7ff}.token-string{color:#8fe0b5}.token-comment{color:#77748b}.token-number{color:#ffbd83}.token-function{color:#82c5ff}.output{background:#111019;color:#a9eac7;border:1px solid var(--border);border-radius:10px;padding:13px;min-height:75px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.7 "DM Mono",monospace;margin-top:10px}
+.ai-layout{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:15px}.ai-panel{padding:0;overflow:hidden;display:flex;flex-direction:column;min-height:590px}.ai-head{padding:17px 19px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}.ai-brand{display:flex;align-items:center;gap:10px}.ai-orb{width:34px;height:34px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#e2b4ff);box-shadow:0 0 24px var(--glow)}.ai-head h3{font-size:13px;margin:0}.ai-head p{font-size:9px;color:var(--muted);margin:2px 0 0}.ai-status{font-size:9px;color:var(--good);display:flex;align-items:center;gap:6px}.ai-status:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}.chat-messages{padding:18px;display:flex;flex-direction:column;gap:13px;flex:1;min-height:330px;max-height:480px;overflow:auto}.welcome-ai{margin:auto;text-align:center;max-width:390px;padding:25px 10px}.welcome-ai .ai-orb{width:52px;height:52px;border-radius:18px;margin:0 auto 14px}.welcome-ai h2{font:800 22px Manrope,sans-serif;letter-spacing:-.8px;margin:0}.welcome-ai p{font-size:11px;color:var(--muted);line-height:1.7}.message{max-width:88%;padding:11px 13px;border-radius:12px;font-size:11px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}.message.user{align-self:flex-end;background:var(--glow);border:1px solid var(--border)}.message.assistant{align-self:flex-start;background:var(--surface2);border:1px solid var(--border)}.message.error{border-color:var(--bad)}.message-label{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:800;margin-bottom:4px}.chat-compose{padding:14px;border-top:1px solid var(--border)}.chat-compose textarea{width:100%;resize:vertical;min-height:65px;max-height:150px;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:11px;font-size:11px;outline:none}.compose-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.compose-foot small{font-size:9px;color:var(--muted)}.ai-side{display:flex;flex-direction:column;gap:12px}.prompt-btn{width:100%;text-align:left;border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:10px;border-radius:9px;font-size:10px;margin-top:7px}.prompt-btn:hover{border-color:var(--accent)}.ai-note{font-size:10px;color:var(--muted);line-height:1.7}.exam-timer{color:var(--accent);font-weight:800;font-size:13px;margin:12px 0}fieldset{border:1px solid var(--border);border-radius:10px;margin:11px 0;padding:13px}fieldset legend{font-size:11px;font-weight:750}fieldset label{display:block;font-size:11px;color:var(--muted);padding:5px 0}.view-note{font-size:10px;color:var(--muted);margin-top:8px}
+.mobile-menu{display:none}
+@media(max-width:1050px){.sidebar{width:215px}.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.ai-layout{grid-template-columns:1fr}.ai-side{display:grid;grid-template-columns:1fr 1fr}.learning-grid{grid-template-columns:1fr}}
+@media(max-width:720px){.sidebar{position:fixed;left:-270px;top:0;width:250px;transition:left .22s;box-shadow:var(--shadow)}.sidebar.open{left:0}.mobile-menu{display:inline-block}.topbar{height:62px;padding:0 13px}.content{padding:22px 14px 40px}.welcome{align-items:flex-start;flex-direction:column}.stats{gap:8px}.stat{padding:13px}.stat-value{font-size:22px}.panel{padding:15px}.ai-panel{padding:0}.ai-side{display:flex}.chat-messages{min-height:300px}.welcome h1{font-size:30px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><div class="brand-mark">Py</div><div><div class="brand-name">PYTHON TUTOR</div><div class="brand-sub">ELITE PRO MAX</div></div></div>
+  <div class="nav-label">Workspace</div>
+  <button class="nav-btn active" data-view="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+  <button class="nav-btn" data-view="lessons"><span class="nav-icon">▤</span>Learning studio</button>
+  <button class="nav-btn" data-view="editor"><span class="nav-icon">⌘</span>Code studio</button>
+  <button class="nav-btn" data-view="mentor"><span class="nav-icon">✳</span>AI Python mentor</button>
+  <button class="nav-btn" data-view="exams"><span class="nav-icon">▣</span>Practice exams</button>
+  <div class="nav-label">Curriculum</div><div class="lesson-nav" id="lessonNav"></div>
+  <div class="sidebar-foot"><div class="profile"><div class="avatar">P</div><div><b>Python Learner</b><small>● Learning mode</small></div></div></div>
+</aside>
+<div class="main">
+<header class="topbar">
+  <div style="display:flex;align-items:center;gap:11px"><button class="icon-btn mobile-menu" id="menuBtn">☰</button><div class="crumb">PYTHON / <b id="breadcrumb">DASHBOARD</b></div></div>
+  <div class="top-actions"><div class="theme-wrap"><button class="icon-btn" id="themeBtn" title="Appearance">◐</button><div class="theme-menu" id="themeMenu">
+    <p>APPEARANCE</p><button class="theme-choice" id="darkMode">◐ Dark mode</button><button class="theme-choice" id="lightMode">☼ Light mode</button>
+    <p>ACCENT COLOUR</p><button class="theme-choice" data-accent="violet"><i class="dot" style="--dot:#a58bff"></i>Royal violet</button><button class="theme-choice" data-accent="blue"><i class="dot" style="--dot:#62aaff"></i>Electric blue</button><button class="theme-choice" data-accent="emerald"><i class="dot" style="--dot:#4bd6a0"></i>Emerald</button><button class="theme-choice" data-accent="rose"><i class="dot" style="--dot:#ff82a4"></i>Rose</button><button class="theme-choice" data-accent="orange"><i class="dot" style="--dot:#ff9b68"></i>Sunset orange</button>
+  </div></div><button class="icon-btn" id="homeBtn" title="Dashboard">⌂</button></div>
+</header>
+<main class="content">
+<section class="view active" id="dashboard">
+  <div class="welcome"><div><div class="eyebrow">YOUR LEARNING COMMAND CENTRE</div><h1>Master Python.<br><span class="gradient">Build your future.</span></h1><p>Learn concepts, write code and get help from your AI mentor.</p></div><span class="pill">ELITE PRO MAX</span></div>
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Topics attempted</div><div class="stat-value" id="completedStat">—</div><div class="stat-foot">Curriculum activity</div></div>
+    <div class="stat"><div class="stat-label">Total lessons</div><div class="stat-value" id="totalStat">—</div><div class="stat-foot">Available to explore</div></div>
+    <div class="stat"><div class="stat-label">Achievements</div><div class="stat-value" id="badgeStat">—</div><div class="stat-foot">Milestones unlocked</div></div>
+    <div class="stat"><div class="stat-label">Practice attempts</div><div class="stat-value" id="attemptStat">—</div><div class="stat-foot">Quiz and code checks</div></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><div class="panel-head"><div><div class="panel-title">Continue learning</div><div class="panel-sub">Choose a topic to continue</div></div><button class="btn" id="allLessonsBtn">View all</button></div><div class="lesson-list" id="dashboardLessons">Loading curriculum…</div></div>
+    <div class="panel"><div class="panel-title">Your progress</div><div class="panel-sub">A snapshot of your learning journey</div><div class="progress-number" id="progressPercent">0%</div><div class="panel-sub">Topics attempted</div><div class="track"><div class="fill" id="progressBar" style="width:0%"></div></div><div class="achievement"><b>Achievements</b><p id="achievementText">Your milestones will appear here.</p></div></div>
+  </div>
+  <div class="panel"><div class="panel-title">Recent activity</div><div class="panel-sub">Latest saved learning attempts</div><div id="recentActivity" class="view-note">No activity yet.</div></div>
+</section>
+
+<section class="view" id="lessons">
+  <div class="eyebrow">KNOWLEDGE CENTRE</div><h1 class="section-heading">Learning Studio</h1><p class="section-desc">Understand concepts, practise your skills and test your knowledge.</p>
+  <div class="learning-grid">
+    <div class="panel"><div class="panel-head"><div><div class="panel-title" id="lessonTitle">Select a lesson</div><div class="panel-sub">Python learning module</div></div><span class="pill">LESSON</span></div><p class="lesson-body" id="lessonText">Choose a topic from the curriculum.</p><h3 style="font-size:12px;margin:20px 0 8px">Example</h3><pre class="code-sample" id="lessonExample"></pre><div class="task"><b>Your challenge</b><p id="lessonTask"></p></div></div>
+    <div class="panel"><div class="panel-title">Knowledge check</div><div class="panel-sub" style="margin-bottom:18px">Test your understanding of this topic.</div><div id="quizQuestion" style="font-size:12px;font-weight:750">Select a lesson to begin.</div><div id="quizOptions"></div><div class="status" id="quizStatus" role="status"></div><hr style="border:0;border-top:1px solid var(--border);margin:22px 0"><div class="panel-title">Learning statistics</div><div class="panel-sub" id="lessonStats">Your performance will appear here.</div></div>
+  </div>
+</section>
+
+<section class="view" id="editor">
+  <div class="eyebrow">DEVELOPMENT ENVIRONMENT</div><h1 class="section-heading">Code Studio</h1><p class="section-desc">Write Python, experiment with code and ask the AI mentor to review it.</p>
+  <div class="panel editor-panel"><div class="panel-head"><div><div class="panel-title">Python Playground</div><div class="panel-sub">Your coding workspace</div></div><span class="pill">PYTHON 3</span></div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap"><input class="input" id="fileName" placeholder="helpers.py" aria-label="New file name"><button class="btn" id="addFile">+ New file</button><button class="btn danger" id="deleteFile">Delete file</button></div>
+    <div id="fileTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"></div>
+    <div class="editor-shell"><div class="line-numbers" id="lineNumbers">1</div><div class="editor-area"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" spellcheck="false" wrap="off" aria-label="Python code editor"></textarea></div></div>
+    <div class="editor-toolbar"><button class="btn primary" id="runBtn">▶ Run code</button><button class="btn" id="checkBtn">✓ Check challenge</button><button class="btn" id="exportBtn">Export .py</button><button class="btn" id="saveProjectBtn">Save project</button><label class="btn" for="importFile">Import .py</label><input type="file" id="importFile" accept=".py" multiple hidden></div>
+    <div class="panel-title" style="font-size:11px;margin-top:17px">Terminal output</div><pre class="output" id="output" role="status">Your program output will appear here.</pre>
+  </div>
+</section>
+
+<section class="view" id="mentor">
+  <div class="eyebrow">GROQ-POWERED LEARNING ASSISTANT</div><h1 class="section-heading">AI Python Mentor</h1><p class="section-desc">Ask questions, understand errors and get feedback on the code in your editor.</p>
+  <div class="ai-layout">
+    <div class="panel ai-panel">
+      <div class="ai-head"><div class="ai-brand"><div class="ai-orb"></div><div><h3>Python Mentor</h3><p>Powered by your configured Groq model</p></div></div><span class="ai-status" id="aiStatus">Ready to help</span></div>
+      <div class="chat-messages" id="chatMessages"><div class="welcome-ai" id="welcomeAI"><div class="ai-orb"></div><h2>What are we building?</h2><p>Ask me to explain a Python concept, debug an error, review your code or guide you through a challenge.</p></div></div>
+      <div class="chat-compose"><textarea id="aiQuestion" placeholder="Ask your Python question…" maxlength="4000"></textarea><div class="compose-foot"><small>Your current editor code can be included with your question.</small><button class="btn primary" id="sendAI">Send to mentor ↗</button></div></div>
+    </div>
+    <aside class="ai-side">
+      <div class="panel"><div class="panel-title">Quick prompts</div><div class="panel-sub">Start with a useful question</div>
+        <button class="prompt-btn" data-prompt="Explain Python variables with a simple example.">Explain variables</button>
+        <button class="prompt-btn" data-prompt="Review my current Python code. Explain what can be improved.">Review my code</button>
+        <button class="prompt-btn" data-prompt="Help me understand and fix the error in my current code.">Debug my code</button>
+        <button class="prompt-btn" data-prompt="Give me a small Python practice challenge and guide me with hints.">Give me a challenge</button>
+        <button class="prompt-btn" data-prompt="Explain this topic step by step as a beginner Python student.">Teach me step by step</button>
+      </div>
+      <div class="panel"><div class="panel-title">Context settings</div><div class="panel-sub">Choose what the mentor receives</div><label style="display:flex;gap:8px;align-items:center;font-size:10px;margin-top:13px"><input type="checkbox" id="includeCode" checked> Include current editor code</label><p class="ai-note">The AI request is sent to your own backend at <code>/api/mentor</code>. Your Groq API key stays on the server and is never placed in this HTML.</p><button class="btn" id="clearChat">Clear conversation</button></div>
+    </aside>
+  </div>
+</section>
+
+<section class="view" id="exams">
+  <div class="eyebrow">TEST YOUR KNOWLEDGE</div><h1 class="section-heading">Practice Exams</h1><p class="section-desc">Challenge yourself with a timed Python examination.</p>
+  <div class="panel"><div class="panel-title">Python Assessment</div><div class="panel-sub">Ten questions selected from your curriculum.</div><div class="exam-timer" id="examTimer"></div><button class="btn primary" id="startExam">Start examination</button><div id="examPaper"></div><div class="status" id="examResult" role="status"></div></div>
+</section>
+</main>
+</div></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let S=null,currentLesson=null,currentFile="main.py",files={},examTimer=null,examSubmitting=false;
+let chatHistory=[];
+const API="/api/";
+async function request(path,data){
+  const response=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const payload=await response.json().catch(()=>({error:"The server returned an unreadable response."}));
+  if(!response.ok)throw new Error(payload.error||payload.output||("Request failed ("+response.status+")"));
+  return payload;
+}
+function setTheme(value){document.documentElement.dataset.theme=value;localStorage.setItem("ptpm-theme",value)}
+function setAccent(value){document.documentElement.dataset.accent=value;localStorage.setItem("ptpm-accent",value)}
+setTheme(localStorage.getItem("ptpm-theme")||"dark");setAccent(localStorage.getItem("ptpm-accent")||"violet");
+$("themeBtn").onclick=()=>$("themeMenu").classList.toggle("show");
+$("darkMode").onclick=()=>setTheme("dark");$("lightMode").onclick=()=>setTheme("light");
+document.querySelectorAll("[data-accent]").forEach(b=>b.onclick=()=>setAccent(b.dataset.accent));
+document.addEventListener("click",e=>{if(!e.target.closest(".theme-wrap"))$("themeMenu").classList.remove("show")});
+function switchView(name){
+ document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===name));
+ document.querySelectorAll(".nav-btn[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+ $("breadcrumb").textContent=name.toUpperCase();$("sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelectorAll(".nav-btn[data-view]").forEach(b=>b.onclick=()=>switchView(b.dataset.view));
+$("menuBtn").onclick=()=>$("sidebar").classList.toggle("open");$("homeBtn").onclick=()=>switchView("dashboard");$("allLessonsBtn").onclick=()=>switchView("lessons");
+
+async function loadState(){
+ const response=await fetch(API+"state");
+ if(!response.ok)throw new Error("Could not load /api/state ("+response.status+").");
+ S=await response.json();renderDashboard();renderLessonNav();
+}
+function renderDashboard(){
+ const lessons=S.lessons||[],stats=S.stats||{},badges=S.badges||[];
+ const attempted=lessons.filter(l=>stats[l.id]).length;
+ const attempts=Object.values(stats).reduce((n,x)=>n+Number(x.tries||0),0);
+ const pct=lessons.length?Math.round(attempted/lessons.length*100):0;
+ $("completedStat").textContent=attempted;$("totalStat").textContent=lessons.length;$("badgeStat").textContent=badges.length;$("attemptStat").textContent=attempts;
+ $("progressPercent").textContent=pct+"%";$("progressBar").style.width=pct+"%";
+ $("achievementText").textContent=badges.length?badges.map(b=>b[0]).join(" · "):"Complete quizzes and coding challenges to unlock milestones.";
+ const list=$("dashboardLessons");list.replaceChildren();
+ lessons.slice(0,5).forEach((l,i)=>{
+  const b=document.createElement("button");b.className="lesson-card";
+  const no=document.createElement("span");no.className="lesson-no";no.textContent=String(i+1).padStart(2,"0");
+  const info=document.createElement("span");info.className="lesson-info";
+  const name=document.createElement("span");name.className="lesson-name";name.textContent=l.title;
+  const desc=document.createElement("span");desc.className="lesson-desc";desc.textContent=stats[l.id]?stats[l.id].accuracy+"% accuracy · "+stats[l.id].tries+" attempts":"Ready to explore";
+  info.append(name,desc);const arrow=document.createElement("span");arrow.className="arrow";arrow.textContent="→";b.append(no,info,arrow);b.onclick=()=>showLesson(l.id);list.append(b);
+ });
+ const activity=$("recentActivity");activity.replaceChildren();
+ (S.history||[]).slice(0,8).forEach(row=>{const d=document.createElement("div");d.className="view-note";d.style.padding="6px 0";d.textContent=`${row[3]} · ${row[0]} · ${row[1]} · ${row[2]?"Passed":"Needs practice"}`;activity.append(d)});
+ if(!(S.history||[]).length)activity.textContent="No activity yet.";
+}
+function renderLessonNav(){
+ const nav=$("lessonNav");nav.replaceChildren();let level=null;
+ S.lessons.forEach((l,i)=>{
+  if(l.level!==level){level=l.level;const label=document.createElement("div");label.className="nav-label";label.textContent=level||"Lessons";nav.append(label)}
+  const b=document.createElement("button");b.className="nav-btn";b.dataset.id=l.id;b.textContent=l.title;b.onclick=()=>showLesson(l.id);nav.append(b);
+ });
+}
+function showLesson(id){
+ currentLesson=S.lessons.find(l=>l.id===id);if(!currentLesson)return;
+ switchView("lessons");
+ $("lessonTitle").textContent=currentLesson.title;$("lessonText").textContent=currentLesson.text;$("lessonExample").textContent=currentLesson.example;$("lessonTask").textContent=currentLesson.task;$("quizQuestion").textContent=currentLesson.question;$("quizStatus").textContent="";
+ const st=S.stats[id];$("lessonStats").textContent=st?`Accuracy: ${st.accuracy}% · Attempts: ${st.tries}`:"No attempts yet. Start practising!";
+ const wrap=$("quizOptions");wrap.replaceChildren();wrap.dataset.answered="false";
+ currentLesson.options.forEach((option,index)=>{
+  const b=document.createElement("button");b.className="quiz-option";b.textContent=option;
+  b.onclick=async()=>{
+   if(wrap.dataset.answered==="true")return;wrap.dataset.answered="true";
+   wrap.querySelectorAll("button").forEach(x=>x.disabled=true);
+   try{const r=await request("quiz",{topic:id,choice:index});b.classList.add(r.ok?"correct":"wrong");$("quizStatus").textContent=r.ok?"Correct — excellent work.":"Not quite. Correct answer: "+r.answer;await loadState();$("lessonStats").textContent=`Accuracy: ${S.stats[id]?.accuracy??0}% · Attempts: ${S.stats[id]?.tries??0}`;}
+   catch(e){$("quizStatus").textContent=e.message;wrap.dataset.answered="false";wrap.querySelectorAll("button").forEach(x=>x.disabled=false)}
+  };wrap.append(b);
+ });
+ document.querySelectorAll("#lessonNav [data-id]").forEach(b=>b.classList.toggle("active",b.dataset.id===id));
+}
+
+/* Code editor */
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function syntax(s){
+ const re=/(#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|if|import|in|is|lambda|None|not|or|pass|raise|return|True|try|while|with|yield)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*(?=\s*\())/g;
+ let out="",last=0,m;while((m=re.exec(s))!==null){out+=esc(s.slice(last,m.index));const t=m[0];let c="token-key";if(t.startsWith("#"))c="token-comment";else if(/^["']/.test(t))c="token-string";else if(/^\d/.test(t))c="token-number";else if(!/^(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|if|import|in|is|lambda|None|not|or|pass|raise|return|True|try|while|with|yield)$/.test(t))c="token-function";out+=`<span class="${c}">${esc(t)}</span>`;last=re.lastIndex}return out+esc(s.slice(last))+"\n";
+}
+function paint(){const v=$("code").value;$("highlight").innerHTML=syntax(v);$("lineNumbers").textContent=Array.from({length:v.split("\n").length},(_,i)=>i+1).join("\n");syncEditor()}
+function syncEditor(){$("highlight").scrollTop=$("code").scrollTop;$("highlight").scrollLeft=$("code").scrollLeft;$("lineNumbers").scrollTop=$("code").scrollTop}
+$("code").oninput=paint;$("code").onscroll=syncEditor;
+$("code").onkeydown=e=>{if(e.key==="Tab"){e.preventDefault();e.target.setRangeText("    ",e.target.selectionStart,e.target.selectionEnd,"end");paint()}};
+function allFiles(){files[currentFile]=$("code").value;return files}
+function openFile(name){currentFile=name;$("code").value=files[name]||"";const tabs=$("fileTabs");tabs.replaceChildren();Object.keys(files).forEach(n=>{const b=document.createElement("button");b.className="btn";b.textContent=n;if(n===name){b.style.borderColor="var(--accent)";b.style.color="var(--accent)"}b.onclick=()=>{allFiles();openFile(n)};tabs.append(b)});paint()}
+function output(s){$("output").textContent=s}
+$("addFile").onclick=()=>{const n=$("fileName").value.trim();if(!/^[A-Za-z_]\w{0,40}\.py$/.test(n)||files[n]!==undefined){output("Enter a valid new filename, for example helpers.py");return}allFiles();files[n]="";$("fileName").value="";openFile(n)};
+$("deleteFile").onclick=()=>{if(currentFile==="main.py"){output("main.py cannot be deleted.");return}delete files[currentFile];openFile("main.py")};
+$("exportBtn").onclick=()=>{const url=URL.createObjectURL(new Blob([$("code").value],{type:"text/x-python"}));const a=document.createElement("a");a.href=url;a.download=currentFile;a.click();URL.revokeObjectURL(url)};
+$("importFile").onchange=async e=>{try{allFiles();for(const f of e.target.files){files[f.name]=await f.text();currentFile=f.name}openFile(currentFile);output("Files imported.")}catch(err){output("Import failed: "+err.message)}e.target.value=""};
+$("saveProjectBtn").onclick=async()=>{if(!currentLesson){output("Choose a lesson first.");return}try{const r=await request("save",{topic:currentLesson.id,files:allFiles()});output(r.ok?"Project saved to your backend database.":"Save did not complete.")}catch(e){output("Save failed: "+e.message)}};
+async function runAction(path,button){if(!currentLesson){output("Select a lesson first.");return}button.disabled=true;output("Working…");try{const r=await request(path,{topic:currentLesson.id,files:allFiles()});output(r.output||"Finished.");await loadState()}catch(e){output("Request failed: "+e.message)}finally{button.disabled=false}}
+$("runBtn").onclick=()=>runAction("run",$("runBtn"));$("checkBtn").onclick=()=>runAction("check",$("checkBtn"));
+
+/* AI Mentor — uses the existing app.py /api/mentor endpoint */
+function addMessage(role,text,error=false){
+ $("welcomeAI")?.remove();const wrap=document.createElement("div");wrap.className="message "+role+(error?" error":"");
+ const label=document.createElement("div");label.className="message-label";label.textContent=role==="user"?"YOU":"PYTHON MENTOR";
+ const body=document.createElement("div");body.textContent=text;wrap.append(label,body);$("chatMessages").append(wrap);$("chatMessages").scrollTop=$("chatMessages").scrollHeight;return wrap;
+}
+async function sendMentor(prefill){
+ const box=$("aiQuestion"),question=(prefill??box.value).trim();if(!question)return;
+ const button=$("sendAI");if(button.disabled)return;
+ addMessage("user",question);box.value="";chatHistory.push({role:"user",content:question});
+ const thinking=addMessage("assistant","Thinking…");button.disabled=true;$("aiStatus").textContent="Connecting…";
+ try{
+  const currentCode=$("includeCode").checked?$("code").value:"";
+  const result=await request("mentor",{question,code:currentCode,history:chatHistory.slice(0,-1).slice(-8)});
+  thinking.lastChild.textContent=result.text||"The AI returned an empty response.";
+  if(result.live){chatHistory.push({role:"assistant",content:result.text});$("aiStatus").textContent="AI connected";}
+  else{$("aiStatus").textContent="AI unavailable";thinking.classList.add("error");}
+ }catch(e){
+  thinking.lastChild.textContent="Could not reach the AI mentor: "+e.message+"\n\nCheck that the backend is running and GROQ_API_KEY is configured on the server.";
+  thinking.classList.add("error");$("aiStatus").textContent="Connection error";
+ }finally{button.disabled=false;$("chatMessages").scrollTop=$("chatMessages").scrollHeight;box.focus()}
+}
+$("sendAI").onclick=()=>sendMentor();
+$("aiQuestion").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMentor()}};
+document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{switchView("mentor");sendMentor(b.dataset.prompt)});
+$("clearChat").onclick=()=>{chatHistory=[];$("chatMessages").replaceChildren();const w=document.createElement("div");w.className="welcome-ai";w.id="welcomeAI";w.innerHTML='<div class="ai-orb"></div><h2>What are we building?</h2><p>Ask me to explain a Python concept, debug an error, review your code or guide you through a challenge.</p>';$("chatMessages").append(w);$("aiStatus").textContent="Ready to help"};
+
+/* Timed exam */
+$("startExam").onclick=async()=>{
+ clearInterval(examTimer);$("examResult").textContent="";$("examPaper").replaceChildren();$("examTimer").textContent="Preparing examination…";examSubmitting=false;
+ try{
+  const exam=await request("exam",{}),answers=exam.questions.map(()=>null),deadline=Date.now()+exam.seconds*1000;
+  exam.questions.forEach((q,i)=>{const fs=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent=(i+1)+". "+q.question;fs.append(legend);q.options.forEach((o,j)=>{const label=document.createElement("label"),radio=document.createElement("input");radio.type="radio";radio.name="exam-"+i;radio.onchange=()=>answers[i]=j;label.append(radio," "+o);fs.append(label)});$("examPaper").append(fs)});
+  const submit=document.createElement("button");submit.className="btn primary";submit.textContent="Submit examination";submit.onclick=()=>submitExam(exam.id,answers);$("examPaper").append(submit);
+  examTimer=setInterval(()=>{const s=Math.max(0,Math.ceil((deadline-Date.now())/1000));$("examTimer").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" remaining";if(s===0)submitExam(exam.id,answers)},500);
+ }catch(e){$("examTimer").textContent="Could not start: "+e.message}
+};
+async function submitExam(id,answers){if(examSubmitting)return;examSubmitting=true;clearInterval(examTimer);$("examTimer").textContent="Submitting…";try{const r=await request("submit",{id,answers});$("examPaper").replaceChildren();$("examResult").textContent=`Score: ${r.score}/${r.total}. `+(r.missed?.length?"Review: "+r.missed.join(", "):"Excellent work.");$("examTimer").textContent="Examination completed.";await loadState()}catch(e){examSubmitting=false;$("examResult").textContent="Submission failed: "+e.message}}
+async function init(){output("Connecting to Python Tutor…");try{await loadState();files={"main.py":""};openFile("main.py");output("Python Tutor Pro Max is ready.");if(S.lessons.length){showLesson(S.lessons[0].id);switchView("dashboard")}}catch(e){output("Backend connection failed: "+e.message+"\nCheck that app.py is running and /api/state is available.");$("aiStatus").textContent="Backend offline"}}
+init();
+</script>
+</body>
+</html>
