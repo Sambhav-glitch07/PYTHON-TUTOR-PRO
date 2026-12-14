@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Python Tutor: Elite Pro Max</title>
+<style>
+:root{--bg:#f7f3ea;--ink:#241c22;--soft:#6d626a;--plum:#63213f;--line:#d9d0c5;--code:#fffdf8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#191418;--ink:#eee7e2;--soft:#aea1aa;--plum:#d58cac;--line:#40353d;--code:#221b21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Avenir Next","Segoe UI",sans-serif}
+h1,h2{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-weight:400;margin:0 0 12px}h1{font-size:30px}
+header,main>*{padding:24px 32px}header{border-bottom:1px solid var(--line)}header p{margin:0;color:var(--soft)}
+main{display:grid;grid-template-columns:230px 1fr 1fr}main>*{border-right:1px solid var(--line);min-width:0}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+button,input,textarea{font:inherit;color:inherit;background:var(--code);border:1px solid var(--line);border-radius:3px;padding:8px 14px}
+button{cursor:pointer}button:hover,button[aria-current=true]{border-color:var(--plum);color:var(--plum)}
+nav button{display:block;width:100%;text-align:left;border-width:0 0 1px;background:none}
+textarea,pre{width:100%;font:14px/1.5 ui-monospace,Consolas,monospace;background:var(--code);padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ed{position:relative;height:340px}.ed>*{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:14px;border:1px solid var(--line);font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;tab-size:4}.ed textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none}b{font-weight:600;color:var(--plum)}i,em{color:var(--soft)}em{font-style:normal;text-decoration:underline dotted}nav h2{margin-top:20px;font-size:20px}small{color:var(--soft)}
+</style>
+<header><h1>Python Tutor: Elite Pro Max</h1><p>Master Python. Build anything.</p></header>
+<main>
+<nav id="nav"></nav>
+<section><h2 id="title"></h2><p id="text"></p><pre id="example"></pre><h2>Challenge</h2><p id="task"></p>
+<h2>Quick quiz</h2><p id="question"></p><div id="options"></div><p id="verdict" role="status"></p>
+<h2>Timed exam</h2><button id="exam">Start 10-minute exam</button><div id="paper"></div><p id="result" role="status"></p>
+<h2>Progress</h2><div id="progress"></div></section>
+<section><h2>Code studio</h2><p id="tabs"></p><p><input id="fname" placeholder="helpers.py" aria-label="New file name"> <button id="add">Add file</button> <button id="del">Delete file</button></p><div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="code" wrap="off" spellcheck="false" aria-label="Python code"></textarea></div>
+<p><button id="run">Run code</button> <button id="check">Check challenge</button> <button id="save">Export file</button> <button id="keep">Save project</button> <input type="file" id="load" accept=".py" multiple aria-label="Import a Python file"></p>
+<pre id="output" role="status">Output appears here.</pre>
+<h2>Mentor</h2><input id="ask" placeholder="Ask about Python or your code" style="width:100%"><p><button id="send">Ask mentor</button></p><pre id="reply">Your code is sent along with the question.</pre></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let S,cur;const drafts={},chat=[];let files={},file='main.py',timer;
+const post=async(p,d)=>{const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return r.json()};
+async function refresh(){S=await(await fetch('/api/state')).json();
+ const weak=S.lessons.filter(l=>S.stats[l.id]?.accuracy<70).map(l=>l.title);
+ const next=S.lessons.find(l=>!S.stats[l.id]);
+ $('progress').textContent='';
+ Object.assign(drafts,{...S.projects,...drafts});
+ const line=t=>{const p=document.createElement('div');p.textContent=t;$('progress').append(p)};
+ for(const l of S.lessons){const s=S.stats[l.id];if(s)line(`${l.title}: ${s.accuracy}% over ${s.tries} attempts`)}
+ line(weak.length?'Review: '+weak.join(', '):next?'Next up: '+next.title:'No weak areas so far.');
+ line(`Topics attempted: ${Object.keys(S.stats).length} of ${S.lessons.length}`);
+ line('Achievements: '+(S.badges.map(b=>b[0]).join(', ')||'none yet'));
+ for(const [t,k,ok,at] of S.history)line(`${at} UTC, ${t} ${k}: ${ok?'passed':'missed'}`)}
+function show(id){if(cur){files[file]=$('code').value;drafts[cur.id]=files}cur=S.lessons.find(l=>l.id===id);
+ for(const k of ['title','text','example','task','question'])$(k).textContent=cur[k];
+ files={...(drafts[id]??{'main.py':cur.example})};open_('main.py');$('verdict').textContent='';$('options').textContent='';
+ cur.options.forEach((o,i)=>{const b=document.createElement('button');b.textContent=o;b.onclick=async()=>{const r=await post('quiz',{topic:id,choice:i});$('verdict').textContent=r.ok?'Correct.':'Not quite. Answer: '+r.answer;refresh()};$('options').append(b,' ')});
+ for(const b of $('nav').querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.id===id)}
+async function busy(btn,out,fn){btn.disabled=true;out.textContent='Working…';try{out.textContent=await fn()}catch{out.textContent='Cannot reach the app. Is app.py running?'}btn.disabled=false}
+for(const k of ['run','check'])$(k).onclick=()=>busy($(k),$('output'),async()=>{const r=await post(k,{topic:cur.id,files:all()});refresh();return r.output||'Finished with no output.'});
+$('send').onclick=()=>busy($('send'),$('reply'),async()=>{const r=await post('mentor',{question:$('ask').value,code:Object.entries(all()).map(([n,c])=>'# '+n+'\n'+c).join('\n')+'\nLesson: '+cur.title+'\nLast output: '+$('output').textContent.slice(-2000),history:chat});if(r.live)chat.push({role:'user',content:$('ask').value},{role:'assistant',content:r.text});return(r.live?'Live AI:\n':'')+(r.text||r.output)});
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('code').value]));a.download=file;a.click()};
+$('load').onchange=async e=>{for(const f of e.target.files){files[file]=$('code').value;files[f.name]=await f.text();file=f.name;$('code').value=files[file]}open_(file)};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function paint(){$('hl').innerHTML=$('code').value.split(/(#.*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|if|import|in|is|lambda|None|not|or|pass|raise|return|True|try|while|with|yield)\b)/).map((t,i)=>i%2?(t[0]==='#'?`<i>${esc(t)}</i>`:/^["']/.test(t)?`<em>${esc(t)}</em>`:`<b>${t}</b>`):esc(t)).join('')+'\n';sync()}
+function sync(){$('hl').scrollTop=$('code').scrollTop;$('hl').scrollLeft=$('code').scrollLeft}
+function all(){files[file]=$('code').value;return files}
+function open_(n){file=n;$('code').value=files[n];$('tabs').textContent='';for(const k in files){const b=document.createElement('button');b.textContent=k;b.setAttribute('aria-current',k===n);b.onclick=()=>{all();open_(k)};$('tabs').append(b,' ')}paint()}
+$('code').oninput=paint;$('code').onscroll=sync;
+$('add').onclick=()=>{const n=$('fname').value.trim();if(/^[A-Za-z_]\w*\.py$/.test(n)&&!(n in files)){all();files[n]='';open_(n)}else $('output').textContent='Enter a new name such as helpers.py'};
+$('del').onclick=()=>{if(file!=='main.py'){delete files[file];open_('main.py')}};
+$('keep').onclick=async()=>{const r=await post('save',{topic:cur.id,files:all()});$('output').textContent=r.ok?'Project saved.':r.output};
+$('exam').onclick=async()=>{const x=await post('exam',{}),end=Date.now()+x.seconds*1000,got=x.questions.map(()=>null);$('paper').textContent='';clearInterval(timer);
+ x.questions.forEach((q,i)=>{const d=document.createElement('fieldset');d.append(q.question);q.options.forEach((o,j)=>{const l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.name='q'+i;r.onchange=()=>got[i]=j;l.style.display='block';l.append(r,' '+o);d.append(l)});$('paper').append(d)});
+ const done=async()=>{clearInterval(timer);const r=await post('submit',{id:x.id,answers:got});$('paper').textContent='';$('result').textContent=r.output||`Score ${r.score}/${r.total}. ${r.missed.length?'Review: '+r.missed.join(', '):''}`;refresh()};
+ const b=document.createElement('button');b.textContent='Submit exam';b.onclick=done;$('paper').append(b);
+ timer=setInterval(()=>{const s=Math.ceil((end-Date.now())/1000);if(s<=0)done();else $('result').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} left`},500)};
+$('code').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end');paint()}if(e.key==='Escape')$('run').focus()};
+refresh().then(()=>{let level;S.lessons.forEach(l=>{if(l.level!==level){level=l.level;const t=document.createElement('h2');t.textContent=level;$('nav').append(t)}const b=document.createElement('button');b.dataset.id=l.id;b.textContent=l.title;b.onclick=()=>show(l.id);$('nav').append(b)});show(S.lessons[0].id)});
+</script></html>
