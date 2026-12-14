@@ -1,4 +1,3 @@
-
 name: Extract Python Tutor V2
 
 on:
@@ -12,60 +11,67 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract ZIP using Kotlin
+      - name: Install Kotlin
         run: |
-          cat > Unzip.kt <<'EOF'
+          sudo apt-get update
+          sudo apt-get install -y kotlin
+
+      - name: Extract ZIP and remove parent folder
+        run: |
+          cat > Unzip.kts <<'EOF'
           import java.io.File
           import java.util.zip.ZipInputStream
 
-          fun main() {
-              val zip = File("python_tutor_v2.zip")
-              val output = File("extracted")
+          val zip = File("python_tutor_v2.zip")
+          val output = File("extracted")
+          output.mkdirs()
 
-              require(zip.exists()) {
-                  "ZIP file not found!"
-              }
+          ZipInputStream(zip.inputStream().buffered()).use { zis ->
+              while (true) {
+                  val entry = zis.nextEntry ?: break
 
-              output.mkdirs()
+                  // Remove the first folder from every ZIP path
+                  val parts = entry.name.split("/")
+                      .filter { it.isNotEmpty() }
 
-              ZipInputStream(zip.inputStream().buffered()).use { zis ->
-                  while (true) {
-                      val entry = zis.nextEntry ?: break
-                      val target = File(output, entry.name).canonicalFile
-
-                      require(target.toPath().startsWith(output.canonicalFile.toPath())) {
-                          "Invalid ZIP entry!"
-                      }
-
-                      if (entry.isDirectory) {
-                          target.mkdirs()
-                      } else {
-                          target.parentFile.mkdirs()
-                          target.outputStream().buffered().use {
-                              zis.copyTo(it)
-                          }
-                      }
-
+                  if (parts.size <= 1) {
                       zis.closeEntry()
+                      continue
                   }
-              }
 
-              println("Extraction completed!")
+                  val relativePath = parts.drop(1).joinToString("/")
+                  val target = File(output, relativePath).canonicalFile
+
+                  require(target.toPath().startsWith(output.canonicalFile.toPath())) {
+                      "Unsafe ZIP entry!"
+                  }
+
+                  if (entry.isDirectory) {
+                      target.mkdirs()
+                  } else {
+                      target.parentFile.mkdirs()
+                      target.outputStream().buffered().use {
+                          zis.copyTo(it)
+                      }
+                  }
+
+                  zis.closeEntry()
+              }
           }
 
-          main()
+          println("Extraction completed without the parent folder!")
           EOF
 
-          kotlinc -script Unzip.kt
+          kotlinc -script Unzip.kts
 
-      - name: Upload extracted files
+      - name: Publish extracted files
         uses: actions/upload-artifact@v4
         with:
-          name: Python-Tutor-Extracted
+          name: Python-Tutor-Elite-Pro-Max
           path: extracted/
