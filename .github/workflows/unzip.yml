@@ -1,78 +1,96 @@
 
-name: Extract Python Tutor V2
+name: Extract and Publish Python Tutor
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  extract:
+  extract-and-publish:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Install Kotlin
+      - name: Extract ZIP directly into repository root
         run: |
-          sudo apt-get update
-          sudo apt-get install -y kotlin
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path, PurePosixPath
 
-      - name: Extract ZIP and remove parent folder
-        run: |
-          cat > Unzip.kts <<'EOF'
-          import java.io.File
-          import java.util.zip.ZipInputStream
+          root = Path.cwd()
 
-          val zip = File("python_tutor_v2.zip")
-          val output = File("extracted")
-          output.mkdirs()
+          archives = [
+              p for p in root.rglob("*.zip")
+              if ".git" not in p.parts
+              and ".github" not in p.parts
+          ]
 
-          ZipInputStream(zip.inputStream().buffered()).use { zis ->
-              while (true) {
-                  val entry = zis.nextEntry ?: break
+          if len(archives) != 1:
+              raise SystemExit(
+                  f"Expected exactly one ZIP, found {len(archives)}"
+              )
 
-                  // Remove the first folder from every ZIP path
-                  val parts = entry.name.split("/")
-                      .filter { it.isNotEmpty() }
+          archive = archives[0]
+          print(f"Found ZIP: {archive.name}")
 
-                  if (parts.size <= 1) {
-                      zis.closeEntry()
+          with zipfile.ZipFile(archive) as z:
+              files = [
+                  i for i in z.infolist()
+                  if not i.is_dir()
+              ]
+
+              if not files:
+                  raise SystemExit("ZIP contains no files")
+
+              paths = [
+                  PurePosixPath(i.filename.replace("\\", "/"))
+                  for i in files
+              ]
+
+              # Strip a common wrapper folder only when
+              # every file is inside that same folder.
+              first = paths[0].parts[0]
+
+              strip_root = all(
+                  len(p.parts) > 1 and p.parts[0] == first
+                  for p in paths
+              )
+
+              for info, path in zip(files, paths):
+                  parts = path.parts[1:] if strip_root else path.parts
+
+                  if not parts:
                       continue
-                  }
 
-                  val relativePath = parts.drop(1).joinToString("/")
-                  val target = File(output, relativePath).canonicalFile
+                  target = (root / Path(*parts)).resolve()
 
-                  require(target.toPath().startsWith(output.canonicalFile.toPath())) {
-                      "Unsafe ZIP entry!"
-                  }
+                  if not target.is_relative_to(root.resolve()):
+                      raise ValueError(
+                          f"Unsafe ZIP entry: {info.filename}"
+                      )
 
-                  if (entry.isDirectory) {
-                      target.mkdirs()
-                  } else {
-                      target.parentFile.mkdirs()
-                      target.outputStream().buffered().use {
-                          zis.copyTo(it)
-                      }
-                  }
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(info))
 
-                  zis.closeEntry()
-              }
-          }
+                  print(f"Published: {target.relative_to(root)}")
 
-          println("Extraction completed without the parent folder!")
-          EOF
+          print("Extraction completed successfully!")
+          PY
 
-          kotlinc -script Unzip.kts
+      - name: Commit extracted files to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Publish extracted files
-        uses: actions/upload-artifact@v4
-        with:
-          name: Python-Tutor-Elite-Pro-Max
-          path: extracted/
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+          else
+            git commit -m "Publish extracted Python Tutor files"
+            git push
+          fi
