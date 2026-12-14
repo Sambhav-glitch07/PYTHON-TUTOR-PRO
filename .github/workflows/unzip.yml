@@ -3,10 +3,10 @@ name: Auto Unzip on Push
 on:
   push:
     paths:
-      - '**.zip'
+      - '**.zip' # Triggers only when a .zip file is pushed
 
 permissions:
-  contents: write
+  contents: write # Required so the bot can push the extracted files back to your repo
 
 jobs:
   unzip-files:
@@ -16,26 +16,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find, extract, and strip top folder
+      - name: Find and extract zip files
         run: |
-          shopt -s dotglob nullglob
           find . -name "*.zip" -not -path '*/.*' | while read zipfile; do
             dir=$(dirname "$zipfile")
-            tmp_dir=$(mktemp -d)
-            
-            echo "Extracting $zipfile..."
-            unzip -o "$zipfile" -d "$tmp_dir"
-            
-            # If the 'python tutor' folder exists inside, move its contents directly to $dir
-            if [ -d "$tmp_dir/python tutor" ]; then
-              cp -rf "$tmp_dir/python tutor/"* "$dir/"
-            else
-              # Fallback if the zip doesn't have that exact outer folder
-              cp -rf "$tmp_dir/"* "$dir/"
-            fi
-            
-            rm -rf "$tmp_dir"
-            rm "$zipfile"
+            echo "Extracting $zipfile into $dir..."
+            unzip -o "$zipfile" -d "$dir"
+            rm "$zipfile" # Deletes the original .zip file after extracting
           done
 
       - name: Commit and push extracted files
